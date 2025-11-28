@@ -310,5 +310,3 @@ def index():
                          is_long=is_long_text,
                          task_id=task_id)
 
-if __name__ == "__main__":
-    app.run(debug=True)
