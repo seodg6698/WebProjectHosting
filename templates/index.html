@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="ko">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>한국어 뉴스 요약</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            padding: 40px;
+        }
+
+        h1 {
+            color: #333;
+            text-align: center;
+            margin-bottom: 30px;
+            font-size: 2em;
+        }
+
+        .form-group {
+            margin-bottom: 25px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 10px;
+            color: #555;
+            font-weight: 600;
+        }
+
+        textarea {
+            width: 100%;
+            padding: 15px;
+            border: 2px solid #ddd;
+            border-radius: 10px;
+            font-size: 16px;
+            font-family: inherit;
+            resize: vertical;
+            transition: border-color 0.3s;
+        }
+
+        textarea:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        .btn-submit {
+            width: 100%;
+            padding: 15px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 10px;
+            font-size: 18px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+
+        .btn-submit:hover {
+            transform: translateY(-2px);
+        }
+
+        .result-box {
+            margin-top: 30px;
+            padding: 20px;
+            background: #f8f9fa;
+            border-left: 4px solid #667eea;
+            border-radius: 10px;
+        }
+
+        .result-box h2 {
+            color: #333;
+            margin-bottom: 15px;
+            font-size: 1.3em;
+        }
+
+        .result-content {
+            color: #555;
+            line-height: 1.8;
+            font-size: 16px;
+        }
+
+        .error {
+            background: #fee;
+            border-left-color: #e74c3c;
+        }
+
+        .error .result-content {
+            color: #c0392b;
+        }
+
+        .char-count {
+            text-align: right;
+            color: #888;
+            font-size: 14px;
+            margin-top: 5px;
+        }
+
+        /* 프로그레스 바 스타일 */
+        .progress-container {
+            display: none;
+            margin-top: 20px;
+            padding: 20px;
+            background: #f8f9fa;
+            border-radius: 10px;
+        }
+
+        .progress-container.active {
+            display: block;
+        }
+
+        .progress-bar-wrapper {
+            width: 100%;
+            height: 30px;
+            background: #e0e0e0;
+            border-radius: 15px;
+            overflow: hidden;
+            position: relative;
+        }
+
+        .progress-bar {
+            height: 100%;
+            background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
+            width: 0%;
+            transition: width 0.3s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: 600;
+            font-size: 14px;
+        }
+
+        .progress-message {
+            margin-top: 10px;
+            text-align: center;
+            color: #555;
+            font-size: 14px;
+        }
+
+        .spinner {
+            display: inline-block;
+            width: 16px;
+            height: 16px;
+            border: 3px solid rgba(102, 126, 234, 0.3);
+            border-radius: 50%;
+            border-top-color: #667eea;
+            animation: spin 1s linear infinite;
+            margin-right: 8px;
+        }
+
+        @keyframes spin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <h1>📰 한국어 뉴스 요약</h1>
+
+        <form method="POST">
+            <div class="form-group">
+                <label for="text">뉴스 기사를 입력하세요:</label>
+                <textarea name="text" id="text" rows="12" placeholder="요약할 뉴스 기사를 붙여넣어 주세요..."
+                    required>{{ original_text }}</textarea>
+                <div class="char-count" id="charCount">0자</div>
+            </div>
+
+            <button type="submit" class="btn-submit" id="submitBtn">요약하기</button>
+        </form>
+
+        <!-- 프로그레스 바 -->
+        <div class="progress-container" id="progressContainer">
+            <div class="progress-bar-wrapper">
+                <div class="progress-bar" id="progressBar">0%</div>
+            </div>
+            <div class="progress-message" id="progressMessage">
+                <span class="spinner"></span>
+                <span id="progressText">대기 중...</span>
+            </div>
+        </div>
+
+        {% if error %}
+        <div class="result-box error">
+            <h2>⚠️ 오류</h2>
+            <div class="result-content">{{ error }}</div>
+        </div>
+        {% endif %}
+
+        {% if result %}
+        <div class="result-box">
+            <h2>✨ 요약 결과</h2>
+            <div class="result-content">{{ result }}</div>
+        </div>
+        {% endif %}
+    </div>
+
+    <script>
+        const textarea = document.getElementById('text');
+        const charCount = document.getElementById('charCount');
+        const form = document.querySelector('form');
+        const progressContainer = document.getElementById('progressContainer');
+        const progressBar = document.getElementById('progressBar');
+        const progressText = document.getElementById('progressText');
+        const submitBtn = document.getElementById('submitBtn');
+
+        // 서버에서 전달된 결과 여부
+        const hasResult = {% if result %}true{% else %} false{% endif %};
+
+        function updateCharCount() {
+            const count = textarea.value.length;
+            charCount.textContent = count + '자';
+        }
+
+        textarea.addEventListener('input', updateCharCount);
+        updateCharCount();
+
+        // AJAX로 폼 제출
+        form.addEventListener('submit', function (e) {
+            e.preventDefault();  // 기본 제출 방지
+
+            const text = textarea.value.trim();
+            if (!text) {
+                alert('텍스트를 입력해주세요.');
+                return;
+            }
+
+            // 프로그레스 바 표시
+            progressContainer.classList.add('active');
+            submitBtn.disabled = true;
+            submitBtn.textContent = '요약 중...';
+
+            // FormData 생성
+            const formData = new FormData();
+            formData.append('text', text);
+
+            // 요약 요청 시작
+            fetch('/', {
+                method: 'POST',
+                body: formData
+            })
+                .then(response => response.text())
+                .then(html => {
+                    // 응답 HTML을 파싱하여 결과 추출
+                    const parser = new DOMParser();
+                    const doc = parser.parseFromString(html, 'text/html');
+                    const resultBox = doc.querySelector('.result-box');
+                    const errorBox = doc.querySelector('.error');
+
+                    // 기존 결과 제거
+                    const oldResults = document.querySelectorAll('.result-box, .error');
+                    oldResults.forEach(box => box.remove());
+
+                    // 새 결과 추가
+                    if (resultBox) {
+                        progressContainer.insertAdjacentElement('afterend', resultBox);
+                    } else if (errorBox) {
+                        progressContainer.insertAdjacentElement('afterend', errorBox);
+                    }
+
+                    // 프로그레스 숨기기
+                    progressContainer.classList.remove('active');
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = '요약하기';
+                    updateProgress(100, '완료!');
+                })
+                .catch(error => {
+                    console.error('Error:', error);
+                    alert('요약 중 오류가 발생했습니다.');
+                    progressContainer.classList.remove('active');
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = '요약하기';
+                });
+
+            // 프로그레스 시뮬레이션 (실제 진행 상황 반영)
+            simulateProgress();
+        });
+
+        function simulateProgress() {
+            let progress = 10;
+            const messages = [
+                { percent: 10, text: '텍스트 분석 중...' },
+                { percent: 30, text: '요약 생성 중...' },
+                { percent: 50, text: '내용 처리 중...' },
+                { percent: 70, text: '문장 정리 중...' },
+                { percent: 85, text: '후처리 중...' },
+                { percent: 95, text: '거의 완료...' }
+            ];
+
+            let index = 0;
+            const interval = setInterval(() => {
+                if (index < messages.length && !submitBtn.disabled === false) {
+                    updateProgress(messages[index].percent, messages[index].text);
+                    index++;
+                } else {
+                    clearInterval(interval);
+                }
+            }, 800);  // 0.8초마다 업데이트
+        }
+
+        function updateProgress(percent, message) {
+            progressBar.style.width = percent + '%';
+            progressBar.textContent = percent + '%';
+            progressText.textContent = message;
+        }
+
+        // 페이지 로드 시 결과가 있으면 프로그레스 숨기기
+        if (hasResult) {
+            progressContainer.classList.remove('active');
+            submitBtn.disabled = false;
+            submitBtn.textContent = '요약하기';
+        }
+    </script>
+</body>
+
+</html>
